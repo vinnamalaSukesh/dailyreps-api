@@ -1,4 +1,4 @@
-"""Daily DSA plan: revisits only (weekdays 1, weekends 2).
+"""Daily DSA plan: revisits only, as many as the weekly schedule asks for that day.
 
 New problems come from an external sheet the user works through in order, so the
 app never schedules them; it only logs them when they are solved.
@@ -12,16 +12,16 @@ import logging
 from typing import Any
 
 from app.db import get_db
-from app.logic import revisit
-from app.logic.dates import add_days, is_weekend
+from app.logic import revisit, schedule
+from app.logic.dates import add_days
 from app.services import ai
 
 log = logging.getLogger(__name__)
 
 
 def targets(date: str) -> tuple[int, int]:
-    """(new, revisit) counts for the day."""
-    return (0, 2) if is_weekend(date) else (0, 1)
+    """(new, revisit) counts the planner fills. New stays 0: those come from the external sheet."""
+    return 0, schedule.day_plan(date)["dsaRevisit"]
 
 
 async def _ai_pick(cands: list[dict[str, Any]], need: int, date: str) -> tuple[list[str], str] | None:

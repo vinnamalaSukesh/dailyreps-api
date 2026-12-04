@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
+from app.data.curriculum import CURRICULUM
 from app.db import get_db
 from app.logic import revise
 from app.logic.dates import today_key
@@ -11,16 +12,56 @@ router = APIRouter(prefix="/topics", tags=["topics"])
 @router.get("")
 async def list_topics():
     # Pending first (they carry over day to day), then most recently completed.
-    ts = await get_db().topics.find({}).sort([("status", -1), ("completedAt", -1), ("createdAt", 1), ("order", 1)]).to_list(None)
+    ts = await get_db().topics.find({}).sort([("status", -1), ("completedAt", -1), ("order", 1), ("createdAt", 1)]).to_list(None)
     return [out(t) for t in ts]
+
+
+async def _next_order() -> int:
+    last = await get_db().topics.find_one({"order": {"$ne": None}}, sort=[("order", -1)])
+    return (last["order"] + 1) if last else 0
 
 
 @router.post("", status_code=201)
 async def create_topic(body: TopicIn):
-    doc = {**body.model_dump(), "status": "pending", "comments": [], "createdAt": today_key()}
+    """New topics go to the end of the study order."""
+    doc = {**body.model_dump(), "status": "pending", "comments": [], "createdAt": today_key(), "order": await _next_order()}
     res = await get_db().topics.insert_one(doc)
     doc["_id"] = res.inserted_id
     return out(doc)
+
+
+@router.post("/seed-curriculum")
+async def seed_curriculum():
+    """Add the ordered study list (app/data/curriculum.py). Titles you already have are skipped."""
+    db = get_db()
+    have = {t["title"].casefold() for t in await db.topics.find({}, {"title": 1}).to_list(None)}
+    order, today, docs = await _next_order(), today_key(), []
+    for category, titles in CURRICULUM.items():
+        for title in titles:
+            if title.casefold() in have:
+                continue
+            docs.append({"title": title, "category": category, "status": "pending", "comments": [], "createdAt": today, "order": order})
+            order += 1
+    if docs:
+        await db.topics.insert_many(docs)
+    return {"added": len(docs)}
+
+
+async def todays_topic(category: str, date: str) -> tuple[dict | None, bool]:
+    """(topic, worked on today) for the schedule's concept slot.
+
+    One topic at a time, in list order: the one finished today if any (so it
+    doesn't jump to the next as soon as you complete it), else the first pending one.
+    """
+    db = get_db()
+    t = await db.topics.find_one({"category": category, "completedAt": date})
+    if t:
+        return t, True
+    t = await db.topics.find_one({"category": category, "status": "pending"}, sort=[("order", 1), ("createdAt", 1)])
+    if not t:
+        return None, False
+    worked = any(c["date"] == date for c in t.get("comments", [])) or any(r["date"] == date for r in t.get("reviews", []))
+    return t, worked
 
 
 @router.get("/{tid}")

@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-120b"
 
     analyze_now_daily_limit: int = 3
+    # Through this day, DSA days ask for 1 new + 3 revisits (easing back in after a break). Empty = off.
+    ramp_until: str = "2026-12-08"
     enable_scheduler: bool = True
 
 

@@ -24,6 +24,7 @@ async def init_indexes() -> None:
     await db.reports.create_index("weekOf")
     await db.lc_cache.create_index("slug", unique=True)
     await db.misses.create_index([("date", ASCENDING), ("objective", ASCENDING)], unique=True)
+    await db.schedule_logs.create_index([("date", ASCENDING), ("block", ASCENDING)], unique=True)
 
 
 async def close() -> None:

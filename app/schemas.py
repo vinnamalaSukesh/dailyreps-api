@@ -7,7 +7,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 Level = Literal["easy", "medium", "hard"]
-TopicCategory = Literal["system_design", "devops", "other"]
+TopicCategory = Literal["frontend", "backend", "database", "system_design", "lld", "devops", "other"]
+TOPIC_CATEGORIES: tuple[str, ...] = TopicCategory.__args__  # type: ignore[attr-defined]
 
 
 class QuestionIn(BaseModel):

@@ -13,6 +13,7 @@ from bson import ObjectId
 
 from app.db import get_db
 from app.logic.dates import add_days
+from app.schemas import TOPIC_CATEGORIES
 from app.services import ai, leetcode, stats
 
 log = logging.getLogger(__name__)
@@ -113,7 +114,7 @@ Keep titles specific and study-sized (one or two sessions), e.g. "MongoDB indexe
 Reply with JSON only:
 {"summary": "3-5 sentences, specific and honest",
  "weakPatterns": ["pattern", ...],
- "suggestedTopics": [{"title": "...", "category": "system_design|devops|other", "why": "one line tied to their profile"}, ...],
+ "suggestedTopics": [{"title": "...", "category": "frontend|backend|database|system_design|lld|devops|other", "why": "one line tied to their profile"}, ...],
  "suggestedQuestions": [LeetCode problem numbers (integers) that target the weak patterns, max 5],
  "focusNextWeek": ["concrete action", ...]}"""
 
@@ -146,7 +147,7 @@ def _clean_topics(items: Any) -> list[dict[str, str]]:
         cat = t.get("category")
         out.append({
             "title": str(t["title"]).strip(),
-            "category": cat if cat in ("system_design", "devops", "other") else "other",
+            "category": cat if cat in TOPIC_CATEGORIES else "other",
             "why": str(t.get("why", "")).strip(),
         })
     return out[:6]
