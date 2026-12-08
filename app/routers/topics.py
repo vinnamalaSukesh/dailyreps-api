@@ -47,21 +47,11 @@ async def seed_curriculum():
     return {"added": len(docs)}
 
 
-async def todays_topic(category: str, date: str) -> tuple[dict | None, bool]:
-    """(topic, worked on today) for the schedule's concept slot.
-
-    One topic at a time, in list order: the one finished today if any (so it
-    doesn't jump to the next as soon as you complete it), else the first pending one.
-    """
-    db = get_db()
-    t = await db.topics.find_one({"category": category, "completedAt": date})
-    if t:
-        return t, True
-    t = await db.topics.find_one({"category": category, "status": "pending"}, sort=[("order", 1), ("createdAt", 1)])
-    if not t:
-        return None, False
-    worked = any(c["date"] == date for c in t.get("comments", [])) or any(r["date"] == date for r in t.get("reviews", []))
-    return t, worked
+async def topics_learned_on(date: str) -> list[dict]:
+    """Topics completed or noted on `date`, any category: these fill the schedule's concept slot."""
+    return await get_db().topics.find(
+        {"$or": [{"completedAt": date}, {"comments.date": date}]}
+    ).sort([("order", 1), ("createdAt", 1)]).to_list(None)
 
 
 @router.get("/{tid}")

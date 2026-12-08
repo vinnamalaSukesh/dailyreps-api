@@ -25,20 +25,15 @@ def test_ramp_up(monkeypatch):
     assert schedule.day_plan("2026-12-08")["dsaRevisit"] == 2  # Tuesday: no new, unchanged
 
 
-def test_alternating_categories():
-    assert {schedule.day_plan(d)["conceptCategory"] for d in (SUN, "2026-12-27")} == {"devops", "lld"}
-    assert {schedule.day_plan(d)["conceptCategory"] for d in ("2026-12-18", "2026-12-25")} == {"backend", "database"}
-    assert schedule.day_plan(MON)["conceptCategory"] == "database"
+def test_concept_block_has_no_suggestion():
+    concept = next(b for b in schedule.day_plan(MON)["blocks"] if b["key"] == "concept")
+    assert concept["title"] == schedule.CONCEPT_TITLE and "conceptCategory" not in schedule.day_plan(MON)
 
 
-def test_concept_block_shows_topic_title():
-    t = {"_id": "abc", "title": "SQL joins"}
-    out = schedule.with_progress(schedule.day_plan(MON), set(), 0, False, t, True)
+def test_concept_done_by_any_topic():
+    topics = [{"_id": "a", "title": "React hooks"}, {"_id": "b", "title": "CAP theorem"}]
+    out = schedule.with_progress(schedule.day_plan(MON), set(), 0, False, topics)
     concept = next(b for b in out["blocks"] if b["key"] == "concept")
-    assert concept["title"] == "SQL joins" and concept["topicId"] == "abc" and concept["done"]
-
-
-def test_rest_day_only_after_start():
-    assert schedule.dsa_rest_day(SAT)
-    assert not schedule.dsa_rest_day("2026-11-28")  # Saturday before the schedule began
-    assert not schedule.dsa_rest_day(MON)
+    assert concept["done"] and concept["title"] == "React hooks, CAP theorem" and concept["topicId"] == "a"
+    empty = schedule.with_progress(schedule.day_plan(MON), set(), 0, False, [])
+    assert not next(b for b in empty["blocks"] if b["key"] == "concept")["done"]

@@ -15,12 +15,6 @@ from app.logic import schedule
 # Which miss objective a task's "couldn't do it" reason is stored under.
 OBJECTIVE = {"dsa": "dsa", "concept": "topics", "workout": "workout"}
 
-CATEGORY_LABEL = {
-    "frontend": "Frontend", "backend": "Backend", "database": "Database", "system_design": "System design",
-    "lld": "LLD", "devops": "DevOps", "other": "Other",
-}
-
-
 class Ref(TypedDict):
     id: str
     title: str
@@ -32,9 +26,7 @@ class DayFacts(TypedDict, total=False):
     newDone: int  # new problems logged
     attempts: list[dict[str, Any]]  # {questionId, title, result, type}
     plannedRevisits: list[Ref]
-    topicWork: dict[str, Ref]  # category -> topic completed / noted that day
-    todayTopic: Ref | None  # today only: the concept slot's current topic
-    todayTopicDone: bool
+    learned: list[Ref]  # topics completed or noted that day, any category
     workout: bool
     misses: dict[str, str]  # objective -> reason
     reviews: list[dict[str, Any]]  # {id, title, correct}: revisions done that day
@@ -87,16 +79,15 @@ def _dsa(date: str, today: str, f: DayFacts, new_target: int, block_detail: str,
     return _task("dsa", "DSA", detail, done, date, today, f, minutes=minutes, items=items)
 
 
-def _concept(date: str, today: str, f: DayFacts, category: str, minutes: int | None) -> dict[str, Any]:
-    worked = (f.get("topicWork") or {}).get(category)
-    topic = worked
-    if not topic and date == today:
-        topic = f.get("todayTopic")
-    done = "concept" in (f.get("ticked") or set()) or worked is not None or (date == today and bool(f.get("todayTopicDone")))
-    label = CATEGORY_LABEL.get(category, "Concept")
+def _concept(date: str, today: str, f: DayFacts, minutes: int | None) -> dict[str, Any]:
+    """Any topic you complete or note that day counts; ticking the box by hand also does."""
+    learned = f.get("learned") or []
+    done = "concept" in (f.get("ticked") or set()) or bool(learned)
+    title = ", ".join(t["title"] for t in learned) if learned else schedule.CONCEPT_TITLE
+    items = [{"id": t["id"], "kind": "topic", "title": t["title"], "done": True, "note": None} for t in learned]
     return _task(
-        "concept", topic["title"] if topic else f"{label} concept", f"{label} · concept", done, date, today, f,
-        minutes=minutes, topicId=topic["id"] if topic else None,
+        "concept", title, schedule.CONCEPT_DETAIL, done, date, today, f,
+        minutes=minutes, topicId=learned[0]["id"] if len(learned) == 1 else None, items=items if len(learned) > 1 else [],
     )
 
 
@@ -124,19 +115,14 @@ def day_tasks(date: str, today: str, f: DayFacts) -> dict[str, Any]:
             if b["key"] == "dsa":
                 tasks.append(_dsa(date, today, f, plan["dsaNew"], b["detail"], b["minutes"]))
             elif b["key"] == "concept":
-                tasks.append(_concept(date, today, f, plan["conceptCategory"], b["minutes"]))
+                tasks.append(_concept(date, today, f, b["minutes"]))
             else:
                 tasks.append(_task(b["key"], b["title"], b["detail"], b["key"] in ticked, date, today, f, minutes=b["minutes"]))
     else:
         # Before the weekly schedule: just the three daily objectives.
         label = "Daily goals"
         tasks.append(_dsa(date, today, f, 0, "Revisits from your plan", None))
-        work = f.get("topicWork") or {}
-        first = next(iter(work.values()), None)
-        tasks.append(_task(
-            "concept", first["title"] if first else "Topics", "Topic work", bool(work), date, today, f,
-            minutes=None, topicId=first["id"] if first else None,
-        ))
+        tasks.append(_concept(date, today, f, None))
 
     revise = _revise(date, today, f)
     if revise:

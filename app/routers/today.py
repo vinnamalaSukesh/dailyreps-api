@@ -5,7 +5,7 @@ from app.db import get_db
 from app.logic import schedule
 from app.logic.dates import is_weekend, today_key
 from app.schemas import out
-from app.routers.topics import todays_topic
+from app.routers.topics import topics_learned_on
 from app.services import planner, stats
 
 router = APIRouter(tags=["today"])
@@ -40,7 +40,7 @@ async def today():
     new_done = await db.attempts.count_documents({"date": date, "type": "new"})
     day = schedule.day_plan(date)
     dsa_done = streaks["dsa"]["doneToday"] and new_done >= day["dsaNew"]
-    topic, topic_done = await todays_topic(day["conceptCategory"], date)
+    learned = await topics_learned_on(date)
 
     return {
         "date": date,
@@ -52,5 +52,5 @@ async def today():
         "workoutDone": workout is not None,
         "misses": {m["objective"]: m["reason"] for m in misses},
         "streaks": streaks,
-        "schedule": schedule.with_progress(day, ticked, new_done, dsa_done, topic, topic_done),
+        "schedule": schedule.with_progress(day, ticked, new_done, dsa_done, learned),
     }

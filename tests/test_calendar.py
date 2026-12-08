@@ -27,13 +27,13 @@ def test_past_day_mixed():
         ],
         "plannedRevisits": [],
         "misses": {"workout": "sore"},
-        "topicWork": {},
+        "learned": [],
     }
     t = by_key(calendar.day_tasks(MON, "2026-12-16", facts))
     assert t["dsa"]["status"] == "done" and t["dsa"]["detail"] == "2/2 new"
     assert [i["title"] for i in t["dsa"]["items"]] == ["Two Sum", "3Sum"]
     assert t["comm"]["status"] == "done"
-    assert t["concept"]["status"] == "missed" and t["concept"]["title"] == "Database concept"
+    assert t["concept"]["status"] == "missed" and t["concept"]["title"] == "Learn a topic"
     assert t["workout"]["status"] == "skipped" and t["workout"]["reason"] == "sore"
 
 
@@ -49,11 +49,16 @@ def test_unattempted_revisits_listed():
     assert dsa["detail"] == "0/2 new · 0/1 revisits"
 
 
-def test_concept_uses_todays_topic_and_work():
-    today = by_key(calendar.day_tasks(MON, MON, {"todayTopic": {"id": "t1", "title": "Indexes"}}))["concept"]
-    assert today["title"] == "Indexes" and today["topicId"] == "t1" and today["status"] == "pending"
-    past = by_key(calendar.day_tasks(MON, SAT, {"topicWork": {"database": {"id": "t1", "title": "Indexes"}}}))["concept"]
-    assert past["status"] == "done"
+def test_concept_counts_any_topic():
+    pending = by_key(calendar.day_tasks(MON, MON, {}))["concept"]
+    assert pending["status"] == "pending" and pending["title"] == "Learn a topic" and pending["topicId"] is None
+
+    one = by_key(calendar.day_tasks(MON, MON, {"learned": [{"id": "t1", "title": "React hooks"}]}))["concept"]
+    assert one["status"] == "done" and one["title"] == "React hooks" and one["topicId"] == "t1"
+
+    two = [{"id": "t1", "title": "React hooks"}, {"id": "t2", "title": "CAP theorem"}]
+    many = by_key(calendar.day_tasks(MON, SAT, {"learned": two}))["concept"]
+    assert many["status"] == "done" and many["title"] == "React hooks, CAP theorem" and len(many["items"]) == 2
 
 
 def test_future_day_and_revise():
